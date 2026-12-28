@@ -20,16 +20,16 @@
   <p id="hello"></p>
   <div id="reg" hidden>
     <input id="nif" placeholder="NIF number (PIN)" autocomplete="off">
-    <input id="shop" placeholder="Shop ka naam">
-    <input id="area" placeholder="Area ka naam">
+    <input id="shop" placeholder="Shop ka naam (area ke saath)">
   </div>
+  <input id="name" placeholder="Aapka naam">
   <video id="cam" autoplay playsinline muted></video>
   <button id="in">Check In (Arriving)</button>
   <button id="out">Check Out (Leaving)</button>
   <p id="msg" role="status"></p>
 
 <script>
-  const API = https://script.google.com/macros/library/d/1zF5TSo-3LEQBHQRKif6OrA58NQAACIhkuGqyU-WfH9-EeJqa_3iIsGhe/2;
+  const API = 'https://script.google.com/macros/s/AKfycbxNs1lF-m88wNbPXi3XE8Td5LyaywCNUstCTFj4hB4_K9L69Yb2uCN7qluYB9dgZOqQ2Q/exec';
   const $ = id => document.getElementById(id);
   let device = '';
   try { device = localStorage.getItem('device') || ''; } catch (e) {}
@@ -53,7 +53,7 @@
     .catch(() => say('Camera permission Allow karke page reload karein'));
 
   api({ action: 'who', device }).then(me => {
-    if (me) $('hello').textContent = me.shop + ', ' + me.area + ' (' + me.nif + ')';
+    if (me) $('hello').textContent = me.shop;
     else $('reg').hidden = false;
   }).catch(err => say(err.message));
 
@@ -70,15 +70,16 @@
   }
 
   function send(type) {
-    const nif = $('nif').value.trim(), shop = $('shop').value.trim(), area = $('area').value.trim();
-    if (!$('reg').hidden && (!nif || !shop || !area)) return say('NIF, shop aur area dalein');
+    const nif = $('nif').value.trim(), shop = $('shop').value.trim(), name = $('name').value.trim();
+    if (!$('reg').hidden && (!nif || !shop)) return say('NIF aur shop ka naam dalein');
+    if (!name) return say('Apna naam dalein');
     const photo = snap();
     if (!photo) return say('Camera chalu nahi hai');
     busy(true);
     say('Location check ho rahi hai...');
     navigator.geolocation.getCurrentPosition(pos => {
       say('Save ho raha hai...');
-      api({ nif, shop, area, device, type, photo,
+      api({ nif, shop, name, device, type, photo,
             lat: pos.coords.latitude, lng: pos.coords.longitude })
         .then(say)
         .catch(err => { say(err.message); busy(false); });
