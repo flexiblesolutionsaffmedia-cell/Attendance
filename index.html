@@ -19,8 +19,9 @@
   <h1>Attendance lagayein</h1>
   <p id="hello"></p>
   <div id="reg" hidden>
-    <input id="name" placeholder="Apna naam">
-    <input id="nif" placeholder="NIF number" autocomplete="off">
+    <input id="nif" placeholder="NIF number (PIN)" autocomplete="off">
+    <input id="shop" placeholder="Shop ka naam">
+    <input id="area" placeholder="Area ka naam">
   </div>
   <video id="cam" autoplay playsinline muted></video>
   <button id="in">Check In (Arriving)</button>
@@ -29,7 +30,6 @@
 
 <script>
   const API = 'https://script.google.com/macros/s/AKfycbxNs1lF-m88wNbPXi3XE8Td5LyaywCNUstCTFj4hB4_K9L69Yb2uCN7qluYB9dgZOqQ2Q/exec';
-  const q = new URLSearchParams(location.search);
   const $ = id => document.getElementById(id);
   let device = '';
   try { device = localStorage.getItem('device') || ''; } catch (e) {}
@@ -53,7 +53,7 @@
     .catch(() => say('Camera permission Allow karke page reload karein'));
 
   api({ action: 'who', device }).then(me => {
-    if (me) $('hello').textContent = me.name + ' (' + me.nif + ')';
+    if (me) $('hello').textContent = me.shop + ', ' + me.area + ' (' + me.nif + ')';
     else $('reg').hidden = false;
   }).catch(err => say(err.message));
 
@@ -70,15 +70,15 @@
   }
 
   function send(type) {
-    const name = $('name').value.trim(), nif = $('nif').value.trim();
-    if (!$('reg').hidden && (!name || !nif)) return say('Naam aur NIF number dalein');
+    const nif = $('nif').value.trim(), shop = $('shop').value.trim(), area = $('area').value.trim();
+    if (!$('reg').hidden && (!nif || !shop || !area)) return say('NIF, shop aur area dalein');
     const photo = snap();
     if (!photo) return say('Camera chalu nahi hai');
     busy(true);
     say('Location check ho rahi hai...');
     navigator.geolocation.getCurrentPosition(pos => {
       say('Save ho raha hai...');
-      api({ name, nif, device, type, photo, shop: q.get('shop'), t: q.get('t'),
+      api({ nif, shop, area, device, type, photo,
             lat: pos.coords.latitude, lng: pos.coords.longitude })
         .then(say)
         .catch(err => { say(err.message); busy(false); });
