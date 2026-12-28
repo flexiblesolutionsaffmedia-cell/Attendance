@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Attendance</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0 auto; max-width: 420px; padding: 20px; background: #fff; color: #14213d; }
+  h1 { font-size: 1.5rem; }
+  input, button, video { box-sizing: border-box; width: 100%; font-size: 1.1rem; margin: 6px 0; border-radius: 8px; }
+  input, button { padding: 14px; border: 1px solid #8a94a6; }
+  button { background: #14213d; color: #fff; font-weight: 600; }
+  button:disabled { opacity: .5; }
+  video { transform: scaleX(-1); background: #000; aspect-ratio: 3/4; object-fit: cover; }
+  #msg { font-weight: 600; }
+</style>
+</head>
+<body>
+  <h1>Attendance lagayein</h1>
+  <p id="hello"></p>
+  <div id="reg" hidden>
+    <input id="name" placeholder="Apna naam">
+    <input id="nif" placeholder="NIF number" autocomplete="off">
+  </div>
+  <video id="cam" autoplay playsinline muted></video>
+  <button id="in">Check In (Arriving)</button>
+  <button id="out">Check Out (Leaving)</button>
+  <p id="msg" role="status"></p>
+
+<script>
+  const API = 'https://script.google.com/macros/s/AKfycbxNs1lF-m88wNbPXi3XE8Td5LyaywCNUstCTFj4hB4_K9L69Yb2uCN7qluYB9dgZOqQ2Q/exec';
+  const q = new URLSearchParams(location.search);
+  const $ = id => document.getElementById(id);
+  let device = '';
+  try { device = localStorage.getItem('device') || ''; } catch (e) {}
+  if (!device) {
+    device = Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(36)).join('-');
+    try { localStorage.setItem('device', device); } catch (e) {}
+  }
+
+  function say(text) { $('msg').textContent = text; }
+  function busy(b) { $('in').disabled = $('out').disabled = b; }
+
+  async function api(data) {
+    const res = await fetch(API, { method: 'POST', body: JSON.stringify(data) });
+    const out = await res.json();
+    if (!out.ok) throw new Error(out.error);
+    return out.data;
+  }
+
+  navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false })
+    .then(stream => $('cam').srcObject = stream)
+    .catch(() => say('Camera permission Allow karke page reload karein'));
+
+  api({ action: 'who', device }).then(me => {
+    if (me) $('hello').textContent = me.name + ' (' + me.nif + ')';
+    else $('reg').hidden = false;
+  }).catch(err => say(err.message));
+
+  // Button dabate hi usi waqt ki photo (480px JPEG)
+  function snap() {
+    const v = $('cam');
+    if (!v.videoWidth) return '';
+    const k = Math.min(1, 480 / Math.max(v.videoWidth, v.videoHeight));
+    const c = document.createElement('canvas');
+    c.width = v.videoWidth * k;
+    c.height = v.videoHeight * k;
+    c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', 0.7).split(',')[1];
+  }
+
+  function send(type) {
+    const name = $('name').value.trim(), nif = $('nif').value.trim();
+    if (!$('reg').hidden && (!name || !nif)) return say('Naam aur NIF number dalein');
+    const photo = snap();
+    if (!photo) return say('Camera chalu nahi hai');
+    busy(true);
+    say('Location check ho rahi hai...');
+    navigator.geolocation.getCurrentPosition(pos => {
+      say('Save ho raha hai...');
+      api({ name, nif, device, type, photo, shop: q.get('shop'), t: q.get('t'),
+            lat: pos.coords.latitude, lng: pos.coords.longitude })
+        .then(say)
+        .catch(err => { say(err.message); busy(false); });
+    }, () => { say('Location on karke permission Allow karein'); busy(false); },
+    { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+  }
+  $('in').onclick = () => send('IN');
+  $('out').onclick = () => send('OUT');
+</script>
+</body>
+</html>
