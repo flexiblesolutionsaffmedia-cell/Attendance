@@ -27,6 +27,9 @@
   <button id="in">Check In (Arriving)</button>
   <button id="out">Check Out (Leaving)</button>
   <p id="msg" role="status"></p>
+  <a href="safai.html" style="display:block;text-align:center;padding:14px;border:2px solid #14213d;border-radius:8px;color:#14213d;font-weight:600;text-decoration:none">Send Cleaning Photos</a>
+
+  <footer style="text-align:right;font-size:.75rem;color:#8a94a6;margin-top:24px">Powered by Flexible Solutions</footer>
 
 <script>
   const API = 'https://script.google.com/macros/s/AKfycbxNs1lF-m88wNbPXi3XE8Td5LyaywCNUstCTFj4hB4_K9L69Yb2uCN7qluYB9dgZOqQ2Q/exec';
@@ -50,7 +53,7 @@
 
   navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false })
     .then(stream => $('cam').srcObject = stream)
-    .catch(() => say('Camera permission Allow karke page reload karein'));
+    .catch(() => {});
 
   api({ action: 'who', device }).then(me => {
     if (me) $('hello').textContent = me.shop;
