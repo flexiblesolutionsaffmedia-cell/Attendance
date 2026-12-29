@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cleaning Photos</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0 auto; max-width: 420px; padding: 20px; background: #fff; color: #14213d; }
+  input, button, video { box-sizing: border-box; width: 100%; font-size: 1.1rem; margin: 6px 0; border-radius: 8px; }
+  input, button { padding: 14px; border: 1px solid #8a94a6; }
+  button { background: #14213d; color: #fff; font-weight: 600; }
+  button:disabled { opacity: .4; }
+  video { background: #000; }
+  #list { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  #list img { width: 100%; border-radius: 6px; }
+  #msg { font-weight: 600; }
+</style>
+</head>
+<body>
+  <h1>Shop Cleaning Photos</h1>
+  <p>Kam se kam 7, zyada se zyada 10 live photos. Photo pe tap karke hata sakte hain.</p>
+  <input id="shop" placeholder="Shop ka naam aur area">
+  <video id="cam" autoplay playsinline muted></video>
+  <button id="snap" disabled>Photo khinchein</button>
+  <p id="count">0 / 10</p>
+  <div id="list"></div>
+  <button id="send" disabled>Bhejein</button>
+  <p id="msg" role="status"></p>
+  <a href="./">← Attendance</a>
+
+  <footer style="text-align:right;font-size:.75rem;color:#8a94a6;margin-top:24px">Powered by Flexible Solutions</footer>
+
+<script>
+  const API = 'YAHAN_SAFAI_WALA_EXEC_LINK';
+  const $ = id => document.getElementById(id);
+  const say = t => $('msg').textContent = t;
+  let photos = [], pos = null, offset = null, sending = false, last = 0;
+
+  try { $('shop').value = localStorage.getItem('safaiShop') || ''; } catch (e) {}
+
+  async function api(data) {
+    const res = await fetch(API, { method: 'POST', body: JSON.stringify(data) });
+    const out = await res.json();
+    if (!out.ok) throw new Error(out.error);
+    return out.data;
+  }
+
+  function draw() {
+    $('list').innerHTML = '';
+    photos.forEach((p, i) => {
+      const img = new Image();
+      img.src = 'data:image/jpeg;base64,' + p.data;
+      img.onclick = () => { if (!sending) { photos.splice(i, 1); draw(); } };
+      $('list').append(img);
+    });
+    $('count').textContent = photos.length + ' / 10' + (photos.length < 7 ? ' (abhi ' + (7 - photos.length) + ' aur chahiye)' : '');
+    $('snap').disabled = sending || photos.length >= 10 || !pos || offset === null;
+    $('send').disabled = sending || photos.length < 7;
+  }
+
+  navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false })
+    .then(s => $('cam').srcObject = s)
+    .catch(() => {});
+
+  navigator.geolocation.watchPosition(p => { pos = p.coords; draw(); },
+    () => { pos = null; say('Location on karke Allow karein'); draw(); },
+    { enableHighAccuracy: true, maximumAge: 0 });
+
+  api({ action: 'time' }).then(t => { offset = t - Date.now(); draw(); }).catch(e => say(e.message));
+
+  $('snap').onclick = () => {
+    const v = $('cam');
+    if (!v.videoWidth) return say('Camera chalu nahi hai');
+    if (Date.now() - last < 3000) return say('3 second ruk kar agli photo lein');
+    last = Date.now();
+    const k = Math.min(1, 800 / Math.max(v.videoWidth, v.videoHeight));
+    const c = document.createElement('canvas');
+    c.width = v.videoWidth * k;
+    c.height = v.videoHeight * k;
+    const x = c.getContext('2d');
+    x.drawImage(v, 0, 0, c.width, c.height);
+    const time = Date.now() + offset;
+    const lines = [new Date(time).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }),
+      pos.latitude.toFixed(6) + ', ' + pos.longitude.toFixed(6)];
+    x.fillStyle = 'rgba(0,0,0,.6)';
+    x.fillRect(0, c.height - 52, c.width, 52);
+    x.fillStyle = '#fff';
+    x.font = '18px sans-serif';
+    lines.forEach((t, i) => x.fillText(t, 8, c.height - 30 + i * 22));
+    photos.push({ data: c.toDataURL('image/jpeg', 0.7).split(',')[1], time, lat: pos.latitude, lng: pos.longitude });
+    say('');
+    draw();
+  };
+
+  $('send').onclick = () => {
+    const shop = $('shop').value.trim();
+    if (!shop) return say('Shop ka naam aur area dalein');
+    try { localStorage.setItem('safaiShop', shop); } catch (e) {}
+    sending = true; draw(); say('Bhej rahe hain, page band mat karein...');
+    api({ shop, photos }).then(t => { photos = []; say(t); })
+      .catch(e => say(e.message))
+      .finally(() => { sending = false; draw(); });
+  };
+  draw();
+</script>
+</body>
+</html>
