@@ -23,20 +23,15 @@
     <input id="shop" placeholder="Shop ka naam (area ke saath)">
   </div>
   <input id="name" placeholder="Aapka naam">
+  <p id="msg" role="status"></p>
   <video id="cam" autoplay playsinline muted></video>
   <button id="in">Check In (Arriving)</button>
   <button id="out">Check Out (Leaving)</button>
-  <p id="msg" role="status"></p>
   <a href="safai.html" style="display:block;text-align:center;padding:14px;border:2px solid #14213d;border-radius:8px;color:#14213d;font-weight:600;text-decoration:none">Send Cleaning Photos</a>
 
   <footer style="text-align:right;font-size:.75rem;color:#8a94a6;margin-top:24px">Powered by Flexible Solutions</footer>
 
-<script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/dist/face-api.js"></script>
 <script>
-  let faceReady = false;
-  if (window.faceapi) faceapi.nets.tinyFaceDetector
-    .loadFromUri('https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/model')
-    .then(() => faceReady = true).catch(() => say('Face check load nahi hua, reload karein'));
   const API = 'https://script.google.com/macros/s/AKfycbxNs1lF-m88wNbPXi3XE8Td5LyaywCNUstCTFj4hB4_K9L69Yb2uCN7qluYB9dgZOqQ2Q/exec';
   const $ = id => document.getElementById(id);
   let device = '';
@@ -77,24 +72,38 @@
     return c.toDataURL('image/jpeg', 0.7).split(',')[1];
   }
 
+  // Face check alag se load hota hai; fail ho to bhi attendance nahi rukti
+  let faceReady = false;
+  const lib = document.createElement('script');
+  lib.src = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/dist/face-api.js';
+  lib.onload = () => faceapi.nets.tinyFaceDetector
+    .loadFromUri('https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/model')
+    .then(() => faceReady = true).catch(() => {});
+  document.head.append(lib);
+
+  async function faceCount() {
+    if (!faceReady) return -1;
+    const wait = new Promise(r => setTimeout(() => r(-1), 4000));
+    const run = faceapi.detectAllFaces($('cam'), new faceapi.TinyFaceDetectorOptions())
+      .then(f => f.length).catch(() => -1);
+    return Promise.race([run, wait]);
+  }
+
   async function send(type) {
     const nif = $('nif').value.trim(), shop = $('shop').value.trim(), name = $('name').value.trim();
     if (!$('reg').hidden && (!nif || !shop)) return say('NIF aur shop ka naam dalein');
     if (!name) return say('Apna naam dalein');
-    if (!faceReady) return say('Face check load ho raha hai, thoda ruk kar dabayein');
-    busy(true);
-    const faces = await faceapi.detectAllFaces($('cam'), new faceapi.TinyFaceDetectorOptions()).catch(() => []);
-    busy(false);
-    if (faces.length !== 1) return say('Camera mein sirf aapka chehra saaf dikhna chahiye');
     const photo = snap();
     if (!photo) return say('Camera chalu nahi hai');
     busy(true);
+    say('Photo check ho rahi hai...');
+    const faces = await faceCount();
     say('Location check ho rahi hai...');
     navigator.geolocation.getCurrentPosition(pos => {
       say('Save ho raha hai...');
       api({ nif, shop, name, device, type, photo,
             lat: pos.coords.latitude, lng: pos.coords.longitude,
-            acc: pos.coords.accuracy, ua: navigator.userAgent })
+            acc: pos.coords.accuracy, ua: navigator.userAgent, faces })
         .then(say)
         .catch(err => { say(err.message); busy(false); });
     }, () => { say('Location on karke permission Allow karein'); busy(false); },
