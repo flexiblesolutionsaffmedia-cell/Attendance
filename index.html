@@ -83,13 +83,37 @@
 
   async function faceCount() {
     if (!faceReady) return -1;
-    const wait = new Promise(r => setTimeout(() => r(-1), 4000));
+    const wait = new Promise(r => setTimeout(() => r(-1), 1500));
     const run = faceapi.detectAllFaces($('cam'), new faceapi.TinyFaceDetectorOptions())
       .then(f => f.length).catch(() => -1);
     return Promise.race([run, wait]);
   }
 
+  // Location page khulte hi lena shuru, taaki button dabane par ready ho
+  let last = null;
+  navigator.geolocation.watchPosition(p => last = p, () => {}, { enableHighAccuracy: true });
+  function locate(ok, fail) {
+    if (last && Date.now() - last.timestamp < 30000 && last.coords.accuracy <= 100) return ok(last);
+    navigator.geolocation.getCurrentPosition(ok, () => last ? ok(last) : fail(),
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 });
+  }
+
+  // Server busy ho to khud 4 baar tak dobara bhejta hai
+  async function submit(data, start) {
+    for (let i = 1; ; i++) {
+      try { return await api({ ...data, wait: Math.round(performance.now() - start) }); }
+      catch (err) {
+        if (i > 1 && err.message.includes('pehle hi lag chuka')) return 'Attendance lag chuki hai';
+        const busyErr = err.name !== 'Error' || /lock|too many|simultaneous|timed out/i.test(err.message);
+        if (!busyErr || i === 4) throw err;
+        say('Bheed hai, dobara bhej rahe hain... page band mat karein');
+        await new Promise(r => setTimeout(r, i * 2000 + Math.random() * 3000));
+      }
+    }
+  }
+
   async function send(type) {
+    const start = performance.now();
     const nif = $('nif').value.trim(), shop = $('shop').value.trim(), name = $('name').value.trim();
     if (!$('reg').hidden && (!nif || !shop)) return say('NIF aur shop ka naam dalein');
     if (!name) return say('Apna naam dalein');
@@ -99,15 +123,14 @@
     say('Photo check ho rahi hai...');
     const faces = await faceCount();
     say('Location check ho rahi hai...');
-    navigator.geolocation.getCurrentPosition(pos => {
+    locate(pos => {
       say('Save ho raha hai...');
-      api({ nif, shop, name, device, type, photo,
+      submit({ nif, shop, name, device, type, photo,
             lat: pos.coords.latitude, lng: pos.coords.longitude,
-            acc: pos.coords.accuracy, ua: navigator.userAgent, faces })
+            acc: pos.coords.accuracy, ua: navigator.userAgent, faces }, start)
         .then(say)
         .catch(err => { say(err.message); busy(false); });
-    }, () => { say('Location on karke permission Allow karein'); busy(false); },
-    { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+    }, () => { say('Location on karke permission Allow karein'); busy(false); });
   }
   $('in').onclick = () => send('IN');
   $('out').onclick = () => send('OUT');
