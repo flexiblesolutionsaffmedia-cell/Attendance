@@ -29,6 +29,7 @@
   <button id="out">Check Out (Leaving)</button>
   <a href="safai.html" style="display:block;text-align:center;padding:14px;border:2px solid #14213d;border-radius:8px;color:#14213d;font-weight:600;text-decoration:none">Send Cleaning Photos</a>
 
+  <p style="font-size:.75rem;color:#8a94a6">Attendance ke liye aapki photo aur chehre ka record save hota hai.</p>
   <footer style="text-align:right;font-size:.75rem;color:#8a94a6;margin-top:24px">Powered by Flexible Solutions</footer>
 
 <script>
@@ -76,16 +77,24 @@
   let faceReady = false;
   const lib = document.createElement('script');
   lib.src = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/dist/face-api.js';
-  lib.onload = () => faceapi.nets.tinyFaceDetector
-    .loadFromUri('https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/model')
-    .then(() => faceReady = true).catch(() => {});
+  const MODEL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/model';
+  lib.onload = () => Promise.all([
+    faceapi.nets.tinyFaceDetector.loadFromUri(MODEL),
+    faceapi.nets.faceLandmark68TinyNet.loadFromUri(MODEL),
+    faceapi.nets.faceRecognitionNet.loadFromUri(MODEL)
+  ]).then(() => faceReady = true).catch(() => {});
   document.head.append(lib);
 
-  async function faceCount() {
-    if (!faceReady) return -1;
-    const wait = new Promise(r => setTimeout(() => r(-1), 1500));
-    const run = faceapi.detectAllFaces($('cam'), new faceapi.TinyFaceDetectorOptions())
-      .then(f => f.length).catch(() => -1);
+  // Chehre ki ginti aur uske numbers; 3 second se zyada intezaar nahi
+  async function faceCheck() {
+    const none = { faces: -1 };
+    if (!faceReady) return none;
+    const wait = new Promise(r => setTimeout(() => r(none), 3000));
+    const run = (async () => {
+      const f = await faceapi.detectAllFaces($('cam'), new faceapi.TinyFaceDetectorOptions({ inputSize: 320 }))
+        .withFaceLandmarks(true).withFaceDescriptors();
+      return { faces: f.length, face: f.length === 1 ? Array.from(f[0].descriptor, n => +n.toFixed(4)) : null };
+    })().catch(() => none);
     return Promise.race([run, wait]);
   }
 
@@ -121,13 +130,13 @@
     if (!photo) return say('Camera chalu nahi hai');
     busy(true);
     say('Photo check ho rahi hai...');
-    const faces = await faceCount();
+    const check = await faceCheck();
     say('Location check ho rahi hai...');
     locate(pos => {
       say('Save ho raha hai...');
       submit({ nif, shop, name, device, type, photo,
             lat: pos.coords.latitude, lng: pos.coords.longitude,
-            acc: pos.coords.accuracy, ua: navigator.userAgent, faces }, start)
+            acc: pos.coords.accuracy, ua: navigator.userAgent, ...check }, start)
         .then(say)
         .catch(err => { say(err.message); busy(false); });
     }, () => { say('Location on karke permission Allow karein'); busy(false); });
